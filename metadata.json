@@ -1,0 +1,6 @@
+{
+  "name": "News in 5",
+  "description": "Your world. Your perspective. Your daily frequency. A personalised, voice-first retro radio news briefing application.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

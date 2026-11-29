@@ -1,0 +1,18 @@
+{
+  "name": "News in 5",
+  "short_name": "News in 5",
+  "description": "Your world. Your perspective. Your daily frequency. A personalised, voice-first retro radio news application.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F2E9D9",
+  "theme_color": "#3A2214",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

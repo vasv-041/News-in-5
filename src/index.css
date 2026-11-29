@@ -1,0 +1,186 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-serif: "Libre Baskerville", "Lora", Georgia, serif;
+  --font-sans: "Libre Baskerville", "Lora", Georgia, serif;
+  --font-mono: "Courier Prime", "Courier New", monospace;
+
+  --color-wood-beige: #C8AD88;
+  --color-soft-cream: #F2E9D9;
+  --color-pale-ivory: #E9DDC9;
+  --color-muted-gold: #D5B36A;
+  --color-antique-gold: #B89554;
+  --color-charcoal: #302D29;
+  --color-warm-grey: #55514B;
+  --color-soft-grey: #8A847A;
+  --color-off-white: #FAF7F0;
+  --color-walnut-dark: #2C1B10;
+  --color-walnut-mid: #4A2E1B;
+  --color-walnut-light: #6B4429;
+}
+
+@layer base {
+  html {
+    font-size: 14.5px;
+  }
+
+  html, body {
+    background-color: #F2E9D9;
+    color: #302D29;
+    font-family: var(--font-serif);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+
+  button, input, textarea, select {
+    font-family: var(--font-serif);
+  }
+}
+
+/* Vintage paper surface & subtle film grain */
+.parchment-canvas {
+  background-color: #F2E9D9;
+  background-image:
+    radial-gradient(ellipse at 18% 12%, rgba(250, 247, 240, 0.85) 0%, transparent 55%),
+    radial-gradient(ellipse at 85% 85%, rgba(200, 173, 136, 0.25) 0%, transparent 50%),
+    linear-gradient(180deg, #F2E9D9 0%, #E9DDC9 100%);
+  position: relative;
+}
+
+.parchment-grain::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Broadsheet newspaper double-rule accent */
+.broadsheet-rule {
+  border-top: 2px solid #302D29;
+  border-bottom: 1px solid #C8AD88;
+  height: 5px;
+}
+
+/* Walnut wood-grain texture */
+.wood-grain-dark {
+  background-color: #3A2214;
+  background-image:
+    repeating-linear-gradient(
+      92deg,
+      rgba(255, 224, 185, 0.03) 0px,
+      rgba(255, 224, 185, 0.03) 2px,
+      transparent 2px,
+      transparent 9px
+    ),
+    repeating-linear-gradient(
+      88deg,
+      rgba(20, 10, 4, 0.16) 0px,
+      rgba(20, 10, 4, 0.16) 3px,
+      transparent 3px,
+      transparent 17px
+    ),
+    linear-gradient(180deg, #4B2E1B 0%, #341E11 55%, #28160C 100%);
+}
+
+.wood-cabinet {
+  background-color: #54341E;
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(213, 179, 106, 0.14) 0%, transparent 65%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 228, 196, 0.04) 0px,
+      rgba(255, 228, 196, 0.04) 2px,
+      transparent 2px,
+      transparent 11px
+    ),
+    repeating-linear-gradient(
+      91deg,
+      rgba(25, 12, 5, 0.18) 0px,
+      rgba(25, 12, 5, 0.18) 4px,
+      transparent 4px,
+      transparent 22px
+    ),
+    linear-gradient(175deg, #6E472B 0%, #4E301B 48%, #361F10 100%);
+  box-shadow:
+    0 22px 45px -16px rgba(48, 45, 41, 0.48),
+    inset 0 1px 1px rgba(250, 247, 240, 0.22),
+    inset 0 -4px 10px rgba(20, 10, 4, 0.55);
+}
+
+/* Woven speaker grille fabric */
+.speaker-grille {
+  background-color: #261B12;
+  background-image:
+    radial-gradient(rgba(200, 173, 136, 0.34) 1.3px, transparent 1.3px),
+    radial-gradient(rgba(184, 149, 84, 0.2) 1.3px, transparent 1.3px);
+  background-size: 8px 8px;
+  background-position: 0 0, 4px 4px;
+  box-shadow:
+    inset 0 4px 12px rgba(0, 0, 0, 0.72),
+    0 1px 0 rgba(213, 179, 106, 0.25);
+}
+
+/* Illuminated warm glass radio dial */
+.radio-glass-dial {
+  background: radial-gradient(ellipse at 50% 45%, #3B3022 0%, #241D15 72%, #19140E 100%);
+  box-shadow:
+    inset 0 3px 14px rgba(0, 0, 0, 0.85),
+    inset 0 0 28px rgba(213, 179, 106, 0.14),
+    0 1px 0 rgba(213, 179, 106, 0.35);
+}
+
+/* Brushed antique brass knob */
+.brass-knob {
+  background: conic-gradient(
+    from 135deg,
+    #8C6B32 0deg,
+    #E6C987 65deg,
+    #A57F3F 145deg,
+    #F0D79A 220deg,
+    #7B5D2B 300deg,
+    #8C6B32 360deg
+  );
+  box-shadow:
+    0 6px 14px rgba(15, 8, 3, 0.65),
+    inset 0 1px 2px rgba(255, 248, 220, 0.6),
+    inset 0 -2px 4px rgba(48, 30, 10, 0.7);
+}
+
+/* Brass transport button */
+.brass-button {
+  background: linear-gradient(180deg, #E2C382 0%, #C59D53 55%, #A37D3A 100%);
+  box-shadow:
+    0 4px 10px rgba(18, 10, 4, 0.55),
+    inset 0 1px 1px rgba(255, 250, 232, 0.7);
+}
+
+.brass-button:hover {
+  background: linear-gradient(180deg, #E9CD8F 0%, #CEA75E 55%, #AE8640 100%);
+}
+
+.brass-button:active {
+  transform: translateY(1px);
+  box-shadow:
+    0 2px 5px rgba(18, 10, 4, 0.6),
+    inset 0 1px 2px rgba(40, 24, 8, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
