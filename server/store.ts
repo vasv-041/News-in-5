@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type {
   AppSettings,
@@ -16,7 +17,9 @@ export interface PersistedState {
   settings: AppSettings;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
+const DATA_DIR = process.env.VERCEL
+  ? path.resolve(os.tmpdir(), 'newsin5-data')
+  : path.resolve(process.cwd(), '.data');
 const STORE_PATH = path.resolve(DATA_DIR, 'nif-store.json');
 
 export const DEFAULT_PROFILE: UserProfile = {
@@ -41,6 +44,18 @@ export const DEFAULT_SETTINGS: AppSettings = {
   voiceNotifications: true,
 };
 
+let memoryFallbackState: PersistedState | null = null;
+
+function buildDefaultState(): PersistedState {
+  return {
+    profile: { ...DEFAULT_PROFILE },
+    bookmarks: [],
+    history: [],
+    conversations: [],
+    settings: { ...DEFAULT_SETTINGS },
+  };
+}
+
 function ensureStoreSafety(): boolean {
   const rootWithSep = DATA_DIR.endsWith(path.sep) ? DATA_DIR : DATA_DIR + path.sep;
   if (!STORE_PATH.startsWith(rootWithSep)) {
@@ -56,19 +71,14 @@ export function loadStore(): PersistedState {
   try {
     ensureStoreSafety();
     if (!fs.existsSync(STORE_PATH)) {
-      const initial: PersistedState = {
-        profile: { ...DEFAULT_PROFILE },
-        bookmarks: [],
-        history: [],
-        conversations: [],
-        settings: { ...DEFAULT_SETTINGS },
-      };
+      const initial = memoryFallbackState ?? buildDefaultState();
       fs.writeFileSync(STORE_PATH, JSON.stringify(initial, null, 2), 'utf8');
+      memoryFallbackState = initial;
       return initial;
     }
     const raw = fs.readFileSync(STORE_PATH, 'utf8');
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
-    return {
+    const normalized: PersistedState = {
       profile: { ...DEFAULT_PROFILE, ...(parsed.profile ?? {}) },
       bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
       history: Array.isArray(parsed.history) ? parsed.history : [],
@@ -79,19 +89,20 @@ export function loadStore(): PersistedState {
         voiceNarrationMode: 'elevenlabs',
       },
     };
+    memoryFallbackState = normalized;
+    return normalized;
   } catch {
-    return {
-      profile: { ...DEFAULT_PROFILE },
-      bookmarks: [],
-      history: [],
-      conversations: [],
-      settings: { ...DEFAULT_SETTINGS },
-    };
+    return memoryFallbackState ?? buildDefaultState();
   }
 }
 
 export function saveStore(nextState: PersistedState): PersistedState {
-  ensureStoreSafety();
-  fs.writeFileSync(STORE_PATH, JSON.stringify(nextState, null, 2), 'utf8');
+  memoryFallbackState = nextState;
+  try {
+    ensureStoreSafety();
+    fs.writeFileSync(STORE_PATH, JSON.stringify(nextState, null, 2), 'utf8');
+  } catch {
+    // Keep memoryFallbackState in serverless/read-only environments
+  }
   return nextState;
 }
