@@ -9,6 +9,7 @@ import { SavedHistoryView } from './components/SavedHistoryView.tsx';
 import { TopNav } from './components/TopNav.tsx';
 import { WelcomeView } from './components/WelcomeView.tsx';
 import { useRadioAudio } from './hooks/useRadioAudio.ts';
+import { safeFetchJson } from './lib/safeFetchJson.ts';
 import type {
   AppSection,
   AppSettings,
@@ -63,14 +64,17 @@ export default function App() {
 
   const [isAuditioning, setIsAuditioning] = useState<boolean>(false);
   const [auditionText, setAuditionText] = useState<string | null>(null);
+  const [studioError, setStudioError] = useState<string | null>(null);
 
   const [isSendingMessage, setIsSendingMessage] = useState<boolean>(false);
+  const [assistantError, setAssistantError] = useState<string | null>(null);
   const [prefilledQuestion, setPrefilledQuestion] = useState<string | null>(null);
   const [interruptedStoryIndex, setInterruptedStoryIndex] = useState<number | null>(null);
 
   const [activeLens, setActiveLens] = useState<PerspectiveLens>('Economic impact');
   const [perspectiveAnalysis, setPerspectiveAnalysis] = useState<PerspectiveAnalysis | null>(null);
   const [isAnalysingPerspective, setIsAnalysingPerspective] = useState<boolean>(false);
+  const [perspectiveError, setPerspectiveError] = useState<string | null>(null);
 
   const {
     audioState,
@@ -94,9 +98,7 @@ export default function App() {
     let mounted = true;
     (async () => {
       try {
-        const res = await fetch('/api/state');
-        if (!res.ok) return;
-        const data = (await res.json()) as {
+        const data = await safeFetchJson<{
           profile?: UserProfile;
           bookmarks?: SavedBookmark[];
           history?: ListeningHistoryItem[];
@@ -104,7 +106,7 @@ export default function App() {
           settings?: AppSettings;
           hasGeminiKey?: boolean;
           hasElevenLabsKey?: boolean;
-        };
+        }>('/api/state');
         if (!mounted) return;
         if (data.profile) {
           setProfile(data.profile);
@@ -202,7 +204,12 @@ export default function App() {
       setInterruptedStoryIndex(null);
 
       try {
-        const res = await fetch('/api/briefing/generate', {
+        const data = await safeFetchJson<{
+          briefing?: Briefing;
+          profile?: UserProfile;
+          history?: ListeningHistoryItem[];
+          error?: string;
+        }>('/api/briefing/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -212,14 +219,7 @@ export default function App() {
           }),
         });
 
-        const data = (await res.json()) as {
-          briefing?: Briefing;
-          profile?: UserProfile;
-          history?: ListeningHistoryItem[];
-          error?: string;
-        };
-
-        if (!res.ok || !data.briefing) {
+        if (!data.briefing) {
           throw new Error(data.error || 'Could not generate briefing.');
         }
 
@@ -259,23 +259,23 @@ export default function App() {
 
   const handleSaveProfile = async (nextProfile: UserProfile) => {
     setIsSavingProfile(true);
+    setStudioError(null);
     try {
-      const res = await fetch('/api/profile', {
+      const data = await safeFetchJson<{ profile?: UserProfile; error?: string }>('/api/profile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(nextProfile),
       });
-      const data = (await res.json()) as { profile?: UserProfile; error?: string };
-      if (!res.ok || !data.profile) {
+      if (!data.profile) {
         throw new Error(data.error || 'Failed to save preferences.');
       }
       setProfile(data.profile);
       setActiveSection('dashboard');
       await handleGenerateBriefing({ overrideProfile: data.profile, autoPlay: true });
     } catch (err) {
-      setBriefingError(
-        err instanceof Error ? err.message : 'Failed to save preferences.'
-      );
+      const msg = err instanceof Error ? err.message : 'Failed to save preferences.';
+      setStudioError(msg);
+      setBriefingError(msg);
     } finally {
       setIsSavingProfile(false);
     }
@@ -283,18 +283,18 @@ export default function App() {
 
   const handleAuditionStyle = async (style: PresentationStyle, lang: string) => {
     setIsAuditioning(true);
+    setStudioError(null);
     try {
-      const res = await fetch('/api/profile/audition', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ presentationStyle: style, language: lang }),
-      });
-      const data = (await res.json()) as {
+      const data = await safeFetchJson<{
         script?: string;
         audioBase64?: string | null;
         mimeType?: string | null;
         error?: string;
-      };
+      }>('/api/profile/audition', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ presentationStyle: style, language: lang }),
+      });
       if (data.script) {
         setAuditionText(data.script);
       }
@@ -302,9 +302,9 @@ export default function App() {
         const audio = new Audio(`data:${data.mimeType || 'audio/mpeg'};base64,${data.audioBase64}`);
         audio.volume = audioState.volume;
         await audio.play().catch(() => {});
-      } else if (data.error) {
-        setBriefingError(data.error);
       }
+    } catch (err) {
+      setStudioError(err instanceof Error ? err.message : 'ElevenLabs audition failed.');
     } finally {
       setIsAuditioning(false);
     }
@@ -361,9 +361,18 @@ export default function App() {
 
   const handleSendAssistantQuestion = async (question: string) => {
     setIsSendingMessage(true);
+    setAssistantError(null);
     try {
       const currentStory = briefing?.stories[storyIndex] ?? null;
-      const res = await fetch('/api/assistant/ask', {
+      const data = await safeFetchJson<{
+        assistantMessage?: ConversationMessage;
+        conversations?: ConversationMessage[];
+        detectedCommand?: {
+          type: 'set_duration' | 'skip_topic' | 'go_deeper' | 'simpler_explanation';
+          durationMinutes?: number;
+          topicToSkip?: string;
+        } | null;
+      }>('/api/assistant/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -373,15 +382,6 @@ export default function App() {
           activeStory: currentStory,
         }),
       });
-      const data = (await res.json()) as {
-        assistantMessage?: ConversationMessage;
-        conversations?: ConversationMessage[];
-        detectedCommand?: {
-          type: 'set_duration' | 'skip_topic' | 'go_deeper' | 'simpler_explanation';
-          durationMinutes?: number;
-          topicToSkip?: string;
-        } | null;
-      };
 
       if (Array.isArray(data.conversations)) {
         setConversations(data.conversations);
@@ -415,6 +415,10 @@ export default function App() {
           });
         }
       }
+    } catch (err) {
+      setAssistantError(
+        err instanceof Error ? err.message : 'Could not reach the conversational studio.'
+      );
     } finally {
       setIsSendingMessage(false);
     }
@@ -446,8 +450,9 @@ export default function App() {
     async (story: NewsStory, lens: PerspectiveLens, customQuestion?: string) => {
       setActiveLens(lens);
       setIsAnalysingPerspective(true);
+      setPerspectiveError(null);
       try {
-        const res = await fetch('/api/perspective', {
+        const data = await safeFetchJson<{ analysis?: PerspectiveAnalysis }>('/api/perspective', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -457,10 +462,13 @@ export default function App() {
             profile,
           }),
         });
-        const data = (await res.json()) as { analysis?: PerspectiveAnalysis };
         if (data.analysis) {
           setPerspectiveAnalysis(data.analysis);
         }
+      } catch (err) {
+        setPerspectiveError(
+          err instanceof Error ? err.message : 'Unable to load perspective analysis.'
+        );
       } finally {
         setIsAnalysingPerspective(false);
       }
@@ -481,24 +489,31 @@ export default function App() {
   };
 
   const handleToggleBookmark = async (story: NewsStory) => {
-    const res = await fetch('/api/bookmarks', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ story }),
-    });
-    const data = (await res.json()) as { bookmarks?: SavedBookmark[] };
-    if (Array.isArray(data.bookmarks)) {
-      setBookmarks(data.bookmarks);
+    try {
+      const data = await safeFetchJson<{ bookmarks?: SavedBookmark[] }>('/api/bookmarks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ story }),
+      });
+      if (Array.isArray(data.bookmarks)) {
+        setBookmarks(data.bookmarks);
+      }
+    } catch (err) {
+      setBriefingError(err instanceof Error ? err.message : 'Could not update bookmark.');
     }
   };
 
   const handleRemoveBookmark = async (id: string) => {
-    const res = await fetch(`/api/bookmarks/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
-    const data = (await res.json()) as { bookmarks?: SavedBookmark[] };
-    if (Array.isArray(data.bookmarks)) {
-      setBookmarks(data.bookmarks);
+    try {
+      const data = await safeFetchJson<{ bookmarks?: SavedBookmark[] }>(
+        `/api/bookmarks/${encodeURIComponent(id)}`,
+        { method: 'DELETE' }
+      );
+      if (Array.isArray(data.bookmarks)) {
+        setBookmarks(data.bookmarks);
+      }
+    } catch (err) {
+      setBriefingError(err instanceof Error ? err.message : 'Could not remove bookmark.');
     }
   };
 
@@ -549,22 +564,26 @@ export default function App() {
 
   const handleResetAll = async () => {
     stop();
-    const res = await fetch('/api/reset', { method: 'POST' });
-    const data = (await res.json()) as {
-      profile: UserProfile;
-      bookmarks: SavedBookmark[];
-      history: ListeningHistoryItem[];
-      conversations: ConversationMessage[];
-      settings: AppSettings;
-    };
-    setProfile(data.profile);
-    setBookmarks(data.bookmarks);
-    setHistory(data.history);
-    setConversations(data.conversations);
-    setSettings(data.settings);
-    setBriefing(null);
-    setPerspectiveAnalysis(null);
-    setActiveSection('welcome');
+    try {
+      const data = await safeFetchJson<{
+        profile: UserProfile;
+        bookmarks: SavedBookmark[];
+        history: ListeningHistoryItem[];
+        conversations: ConversationMessage[];
+        settings: AppSettings;
+      }>('/api/reset', { method: 'POST' });
+      setProfile(data.profile);
+      setBookmarks(data.bookmarks);
+      setHistory(data.history);
+      setConversations(data.conversations);
+      setSettings(data.settings);
+      setBriefing(null);
+      setPerspectiveAnalysis(null);
+      setStudioError(null);
+      setActiveSection('welcome');
+    } catch (err) {
+      setStudioError(err instanceof Error ? err.message : 'Unable to reset station settings.');
+    }
   };
 
   const handleSpeakText = (text: string) => {
@@ -622,6 +641,7 @@ export default function App() {
                 isSaving={isSavingProfile}
                 isAuditioning={isAuditioning}
                 auditionText={auditionText}
+                error={studioError}
               />
             )}
 
@@ -657,6 +677,7 @@ export default function App() {
                 activeStory={currentStory}
                 interruptedStoryTitle={interruptedStoryTitle}
                 isSending={isSendingMessage}
+                error={assistantError || audioState.error}
                 prefilledQuestion={prefilledQuestion}
                 language={effectiveLanguage}
                 onClearPrefill={() => setPrefilledQuestion(null)}
@@ -675,6 +696,7 @@ export default function App() {
                 activeLens={activeLens}
                 analysis={perspectiveAnalysis}
                 isAnalysing={isAnalysingPerspective}
+                error={perspectiveError || audioState.error}
                 onAnalysePerspective={handleAnalysePerspective}
                 onSpeakText={handleSpeakText}
                 onGenerateBriefing={() => {

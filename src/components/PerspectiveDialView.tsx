@@ -23,6 +23,7 @@ interface PerspectiveDialViewProps {
   activeLens: PerspectiveLens;
   analysis: PerspectiveAnalysis | null;
   isAnalysing: boolean;
+  error?: string | null;
   onAnalysePerspective: (
     story: NewsStory,
     lens: PerspectiveLens,
@@ -54,6 +55,7 @@ export function PerspectiveDialView({
   activeLens,
   analysis,
   isAnalysing,
+  error,
   onAnalysePerspective,
   onSpeakText,
   onGenerateBriefing,
@@ -240,6 +242,11 @@ export function PerspectiveDialView({
           </div>
 
           <div className="bg-[#FAF7F0] border border-[#C8AD88]/55 rounded-xl p-5 sm:p-6 space-y-4">
+            {error && (
+              <div className="p-3 rounded-lg bg-[#8A2E20]/10 border border-[#8A2E20]/35 text-xs text-[#8A2E20]">
+                {error}
+              </div>
+            )}
             {isAnalysing ? (
               <div className="py-10 flex flex-col items-center gap-3 text-center">
                 <Loader2 className="w-6 h-6 text-[#B89554] animate-spin" />

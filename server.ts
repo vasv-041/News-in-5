@@ -35,8 +35,8 @@ async function startServer() {
   const app = express();
   const port = Number(process.env.PORT) || 3000;
 
-  app.use('/api/transcribe', express.json({ limit: '8mb' }));
-  app.use(express.json({ limit: '1mb' }));
+  app.use('/api/transcribe', express.json({ limit: '15mb' }));
+  app.use(express.json({ limit: '4mb' }));
 
   // Health check
   app.get('/api/health', (_req, res) => {
@@ -388,6 +388,34 @@ async function startServer() {
     });
     res.json(fresh);
   });
+
+  // Guarantee all /api/* 404s and middleware errors (e.g. 400 SyntaxError, 413 PayloadTooLarge) return JSON, never HTML
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  app.use(
+    '/api',
+    (
+      err: unknown,
+      _req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction
+    ) => {
+      const typedErr = err as { status?: number; statusCode?: number; type?: string; message?: string };
+      const status =
+        typeof typedErr?.statusCode === 'number'
+          ? typedErr.statusCode
+          : typeof typedErr?.status === 'number'
+            ? typedErr.status
+            : 500;
+      const message =
+        typedErr?.type === 'entity.too.large'
+          ? 'Audio or request payload is too large. Please try a shorter recording.'
+          : typedErr?.message || 'Unexpected server error.';
+      res.status(status >= 400 && status < 600 ? status : 500).json({ error: message });
+    }
+  );
 
   // Mount Vite middleware in development or serve built dist/ in production
   const isProd = process.env.NODE_ENV === 'production';

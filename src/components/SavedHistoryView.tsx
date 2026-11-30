@@ -94,7 +94,7 @@ export function SavedHistoryView({
                     No bookmarked stories yet.
                   </p>
                   <p className="text-xs text-[#8A847A]">
-                    Tap Save on any story in your Radio Dashboard or Live Player to archive it here.
+                    Tap Save on any story in your Radio Dashboard to archive it here.
                   </p>
                 </div>
               ) : (

@@ -15,6 +15,7 @@ interface AssistantViewProps {
   activeStory: NewsStory | null;
   interruptedStoryTitle: string | null;
   isSending: boolean;
+  error?: string | null;
   prefilledQuestion: string | null;
   language: string;
   onClearPrefill: () => void;
@@ -35,6 +36,7 @@ export function AssistantView({
   activeStory,
   interruptedStoryTitle,
   isSending,
+  error,
   prefilledQuestion,
   language,
   onClearPrefill,
@@ -140,6 +142,12 @@ export function AssistantView({
             </button>
           ))}
         </div>
+
+        {error && (
+          <div className="mx-5 sm:mx-6 mt-3 p-3 rounded-lg bg-[#8A2E20]/10 border border-[#8A2E20]/35 text-xs text-[#8A2E20]">
+            {error}
+          </div>
+        )}
 
         {/* Conversation Thread */}
         <div className="p-5 sm:p-6 space-y-4 max-h-[400px] overflow-y-auto bg-[#FAF7F0]">

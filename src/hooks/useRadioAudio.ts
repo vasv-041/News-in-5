@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { safeFetchJson } from '../lib/safeFetchJson.ts';
 import type { PresentationStyle } from '../types/news.ts';
 
 export interface AudioPlaybackState {
@@ -76,7 +77,12 @@ export function useRadioAudio() {
       }));
 
       try {
-        const res = await fetch('/api/tts', {
+        const data = await safeFetchJson<{
+          audioBase64?: string | null;
+          mimeType?: string | null;
+          engine?: 'elevenlabs' | null;
+          error?: string;
+        }>('/api/tts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -88,14 +94,7 @@ export function useRadioAudio() {
 
         if (myReqId !== requestIdRef.current) return;
 
-        const data = (await res.json()) as {
-          audioBase64?: string | null;
-          mimeType?: string | null;
-          engine?: 'elevenlabs' | null;
-          error?: string;
-        };
-
-        if (!res.ok || !data.audioBase64) {
+        if (!data.audioBase64) {
           throw new Error(
             data.error || 'ElevenLabs voice playback is unavailable. Check ELEVENLABS_API_KEY in Secrets.'
           );
@@ -307,6 +306,7 @@ export function useVoiceInput(): VoiceInputHook {
   const rafRef = useRef<number | null>(null);
   const onTranscriptRef = useRef<((text: string) => void) | null>(null);
   const languageRef = useRef<string>('English');
+  const isRecordingRef = useRef<boolean>(false);
 
   const cleanupMedia = useCallback(() => {
     if (rafRef.current !== null) {
@@ -337,15 +337,20 @@ export function useVoiceInput(): VoiceInputHook {
   const finalizeAudioDictation = useCallback(async () => {
     const chunks = pcmChunksRef.current;
     const sampleRate = audioCtxRef.current?.sampleRate || 44100;
+    isRecordingRef.current = false;
     cleanupMedia();
     setIsRecording(false);
 
-    if (chunks.length === 0) return;
+    const totalSamples = chunks.reduce((acc, c) => acc + c.length, 0);
+    if (totalSamples < Math.round(sampleRate * 0.25)) {
+      setMicError('Recording was too short. Tap to Speak, ask your question, then tap Finish.');
+      return;
+    }
 
     setIsTranscribing(true);
     try {
       const wavBase64 = encodeWav16kBase64(chunks, sampleRate);
-      const res = await fetch('/api/transcribe', {
+      const data = await safeFetchJson<{ transcript?: string; error?: string }>('/api/transcribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -354,27 +359,31 @@ export function useVoiceInput(): VoiceInputHook {
           language: languageRef.current,
         }),
       });
-      const data = (await res.json()) as { transcript?: string; error?: string };
       if (data.transcript && onTranscriptRef.current) {
         onTranscriptRef.current(data.transcript);
-      } else if (data.error) {
-        setMicError(data.error);
+      } else {
+        setMicError('No clear speech detected in recording.');
       }
-    } catch {
-      setMicError('Could not transcribe voice input with ElevenLabs.');
+    } catch (err) {
+      setMicError(
+        err instanceof Error
+          ? err.message
+          : 'Could not transcribe voice input with ElevenLabs.'
+      );
     } finally {
       setIsTranscribing(false);
     }
   }, [cleanupMedia]);
 
   const stopListening = useCallback(() => {
-    if (isRecording) {
+    if (isRecordingRef.current) {
       finalizeAudioDictation();
     }
-  }, [finalizeAudioDictation, isRecording]);
+  }, [finalizeAudioDictation]);
 
   const startListening = useCallback(
     async (onTranscript: (text: string) => void, language = 'English') => {
+      if (isRecordingRef.current) return;
       setMicError(null);
       onTranscriptRef.current = onTranscript;
       languageRef.current = language;
@@ -393,6 +402,9 @@ export function useVoiceInput(): VoiceInputHook {
           window.AudioContext ||
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         const audioCtx = new AudioCtx();
+        if (audioCtx.state === 'suspended') {
+          await audioCtx.resume().catch(() => {});
+        }
         audioCtxRef.current = audioCtx;
 
         const source = audioCtx.createMediaStreamSource(stream);
@@ -421,8 +433,10 @@ export function useVoiceInput(): VoiceInputHook {
         };
         rafRef.current = requestAnimationFrame(updateLevels);
 
+        isRecordingRef.current = true;
         setIsRecording(true);
       } catch {
+        isRecordingRef.current = false;
         setMicError('Please allow microphone access to use ElevenLabs voice input.');
         cleanupMedia();
         setIsRecording(false);

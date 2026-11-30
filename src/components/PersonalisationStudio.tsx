@@ -14,6 +14,7 @@ interface PersonalisationStudioProps {
   isSaving: boolean;
   isAuditioning: boolean;
   auditionText: string | null;
+  error?: string | null;
 }
 
 const INTEREST_OPTIONS = [
@@ -63,6 +64,7 @@ export function PersonalisationStudio({
   isSaving,
   isAuditioning,
   auditionText,
+  error,
 }: PersonalisationStudioProps) {
   const [name, setName] = useState(profile.name === 'Listener' ? '' : profile.name);
   const [interests, setInterests] = useState<string[]>(profile.interests);
@@ -401,8 +403,8 @@ export function PersonalisationStudio({
             </div>
           </div>
 
-          {validationError && (
-            <p className="text-xs text-[#8A2E20] font-semibold">{validationError}</p>
+          {(validationError || error) && (
+            <p className="text-xs text-[#8A2E20] font-semibold">{validationError || error}</p>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#C8AD88]/40">
