@@ -165,15 +165,18 @@ export function VintageRadioUnit({
               <span>{formatTime(audioState.currentTimeSec)}</span>
               <span>
                 {audioState.isLoadingAudio
-                  ? 'Synthesizing voice...'
-                  : audioState.engineUsed === 'gemini'
-                    ? 'Studio Voice'
-                    : audioState.engineUsed === 'browser'
-                      ? 'Browser Voice'
-                      : 'Ready'}
+                  ? 'Synthesizing ElevenLabs voice...'
+                  : audioState.engineUsed === 'elevenlabs'
+                    ? 'ElevenLabs Voice'
+                    : 'ElevenLabs Ready'}
               </span>
               <span>{formatTime(audioState.totalDurationSec)}</span>
             </div>
+            {audioState.error && (
+              <p className="text-[11px] text-[#F2B8A2] font-mono text-center pt-1">
+                {audioState.error}
+              </p>
+            )}
           </div>
         </div>
 

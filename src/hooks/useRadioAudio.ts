@@ -9,7 +9,7 @@ export interface AudioPlaybackState {
   totalDurationSec: number;
   volume: number;
   playbackSpeed: 0.9 | 1 | 1.15 | 1.25;
-  engineUsed: 'gemini' | 'browser' | null;
+  engineUsed: 'elevenlabs' | null;
   error: string | null;
 }
 
@@ -18,13 +18,12 @@ interface PlayOptions {
   estimatedSeconds?: number;
   presentationStyle: PresentationStyle | string;
   language: string;
-  preferredEngine: 'gemini' | 'browser';
+  preferredEngine?: 'elevenlabs';
   onEnded?: () => void;
 }
 
 export function useRadioAudio() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const browserTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const onEndedCallbackRef = useRef<(() => void) | undefined>(undefined);
   const requestIdRef = useRef<number>(0);
 
@@ -40,170 +39,30 @@ export function useRadioAudio() {
     error: null,
   });
 
-  const clearTimersAndAudio = useCallback(() => {
-    if (browserTimerRef.current !== null) {
-      globalThis.clearInterval(browserTimerRef.current);
-      browserTimerRef.current = null;
-    }
+  const clearAudio = useCallback(() => {
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.src = '';
       audioRef.current = null;
     }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
   }, []);
 
   useEffect(() => {
     return () => {
-      clearTimersAndAudio();
+      clearAudio();
     };
-  }, [clearTimersAndAudio]);
-
-  const startBrowserSpeech = useCallback(
-    (
-      text: string,
-      estimatedSeconds: number,
-      language: string,
-      speed: number,
-      volume: number,
-      onEnded?: () => void
-    ) => {
-      clearTimersAndAudio();
-      onEndedCallbackRef.current = onEnded;
-
-      const hasSpeechSynth =
-        typeof window !== 'undefined' &&
-        typeof (window as unknown as { speechSynthesis?: unknown }).speechSynthesis !== 'undefined';
-
-      if (!hasSpeechSynth) {
-        const duration = Math.max(12, estimatedSeconds);
-        setState((prev) => ({
-          ...prev,
-          isPlaying: true,
-          isPaused: false,
-          isLoadingAudio: false,
-          currentTimeSec: 0,
-          totalDurationSec: duration,
-          engineUsed: 'browser',
-          error: null,
-        }));
-        browserTimerRef.current = globalThis.setInterval(() => {
-          setState((prev) => {
-            if (!prev.isPlaying || prev.isPaused) return prev;
-            const next = prev.currentTimeSec + 0.5 * prev.playbackSpeed;
-            if (next >= prev.totalDurationSec) {
-              if (browserTimerRef.current !== null) {
-                globalThis.clearInterval(browserTimerRef.current);
-                browserTimerRef.current = null;
-              }
-              const cb = onEndedCallbackRef.current;
-              if (cb) setTimeout(cb, 50);
-              return { ...prev, isPlaying: false, isPaused: false, currentTimeSec: prev.totalDurationSec };
-            }
-            return { ...prev, currentTimeSec: next };
-          });
-        }, 500);
-        return;
-      }
-
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = speed;
-      utterance.volume = volume;
-      if (language.toLowerCase().includes('hindi')) {
-        utterance.lang = 'hi-IN';
-      } else if (language.toLowerCase().includes('kannada')) {
-        utterance.lang = 'kn-IN';
-      } else {
-        utterance.lang = 'en-IN';
-      }
-
-      const voices = window.speechSynthesis.getVoices();
-      const preferredVoice =
-        voices.find((v) => v.lang.startsWith(utterance.lang.slice(0, 2)) && !v.localService) ||
-        voices.find((v) => v.lang.startsWith(utterance.lang.slice(0, 2)));
-      if (preferredVoice) {
-        utterance.voice = preferredVoice;
-      }
-
-      const wordDuration = Math.max(12, Math.round((text.split(/\s+/).length / 135) * 60));
-      const duration = estimatedSeconds || wordDuration;
-
-      utterance.onend = () => {
-        if (browserTimerRef.current !== null) {
-          globalThis.clearInterval(browserTimerRef.current);
-          browserTimerRef.current = null;
-        }
-        setState((prev) => ({
-          ...prev,
-          isPlaying: false,
-          isPaused: false,
-          currentTimeSec: prev.totalDurationSec,
-        }));
-        const cb = onEndedCallbackRef.current;
-        if (cb) cb();
-      };
-
-      utterance.onerror = () => {
-        if (browserTimerRef.current !== null) {
-          globalThis.clearInterval(browserTimerRef.current);
-          browserTimerRef.current = null;
-        }
-        setState((prev) => ({
-          ...prev,
-          isPlaying: false,
-          isPaused: false,
-          isLoadingAudio: false,
-        }));
-      };
-
-      setState((prev) => ({
-        ...prev,
-        isPlaying: true,
-        isPaused: false,
-        isLoadingAudio: false,
-        currentTimeSec: 0,
-        totalDurationSec: duration,
-        engineUsed: 'browser',
-        error: null,
-      }));
-
-      window.speechSynthesis.speak(utterance);
-
-      browserTimerRef.current = globalThis.setInterval(() => {
-        setState((prev) => {
-          if (!prev.isPlaying || prev.isPaused) return prev;
-          const next = Math.min(prev.totalDurationSec - 0.5, prev.currentTimeSec + 0.5 * prev.playbackSpeed);
-          return { ...prev, currentTimeSec: next };
-        });
-      }, 500);
-    },
-    [clearTimersAndAudio]
-  );
+  }, [clearAudio]);
 
   const playScript = useCallback(
     async (options: PlayOptions) => {
       const myReqId = ++requestIdRef.current;
-      clearTimersAndAudio();
+      clearAudio();
       onEndedCallbackRef.current = options.onEnded;
 
       const estimated = Math.max(
         15,
         options.estimatedSeconds || Math.round((options.text.split(/\s+/).length / 135) * 60)
       );
-
-      if (options.preferredEngine === 'browser') {
-        startBrowserSpeech(
-          options.text,
-          estimated,
-          options.language,
-          state.playbackSpeed,
-          state.volume,
-          options.onEnded
-        );
-        return;
-      }
 
       setState((prev) => ({
         ...prev,
@@ -212,6 +71,7 @@ export function useRadioAudio() {
         isPaused: false,
         currentTimeSec: 0,
         totalDurationSec: estimated,
+        engineUsed: null,
         error: null,
       }));
 
@@ -231,86 +91,90 @@ export function useRadioAudio() {
         const data = (await res.json()) as {
           audioBase64?: string | null;
           mimeType?: string | null;
+          engine?: 'elevenlabs' | null;
+          error?: string;
         };
 
-        if (data.audioBase64) {
-          const mime = data.mimeType || 'audio/wav';
-          const audio = new Audio(`data:${mime};base64,${data.audioBase64}`);
-          audio.volume = state.volume;
-          audio.playbackRate = state.playbackSpeed;
-          audioRef.current = audio;
+        if (!res.ok || !data.audioBase64) {
+          throw new Error(
+            data.error || 'ElevenLabs voice playback is unavailable. Check ELEVENLABS_API_KEY in Secrets.'
+          );
+        }
 
-          audio.onloadedmetadata = () => {
-            if (myReqId !== requestIdRef.current) return;
-            setState((prev) => ({
-              ...prev,
-              totalDurationSec: Number.isFinite(audio.duration) ? audio.duration : estimated,
-            }));
-          };
+        const mime = data.mimeType || 'audio/mpeg';
+        const audio = new Audio(`data:${mime};base64,${data.audioBase64}`);
+        audio.volume = state.volume;
+        audio.playbackRate = state.playbackSpeed;
+        audioRef.current = audio;
 
-          audio.ontimeupdate = () => {
-            if (myReqId !== requestIdRef.current) return;
-            setState((prev) => ({
-              ...prev,
-              currentTimeSec: audio.currentTime,
-              totalDurationSec:
-                Number.isFinite(audio.duration) && audio.duration > 0
-                  ? audio.duration
-                  : prev.totalDurationSec,
-            }));
-          };
-
-          audio.onended = () => {
-            if (myReqId !== requestIdRef.current) return;
-            setState((prev) => ({
-              ...prev,
-              isPlaying: false,
-              isPaused: false,
-              currentTimeSec: prev.totalDurationSec,
-            }));
-            const cb = onEndedCallbackRef.current;
-            if (cb) cb();
-          };
-
-          await audio.play();
-          if (myReqId !== requestIdRef.current) {
-            audio.pause();
-            return;
-          }
-
+        audio.onloadedmetadata = () => {
+          if (myReqId !== requestIdRef.current) return;
           setState((prev) => ({
             ...prev,
-            isPlaying: true,
-            isPaused: false,
-            isLoadingAudio: false,
-            engineUsed: 'gemini',
-            error: null,
+            totalDurationSec: Number.isFinite(audio.duration) ? audio.duration : estimated,
           }));
+        };
+
+        audio.ontimeupdate = () => {
+          if (myReqId !== requestIdRef.current) return;
+          setState((prev) => ({
+            ...prev,
+            currentTimeSec: audio.currentTime,
+            totalDurationSec:
+              Number.isFinite(audio.duration) && audio.duration > 0
+                ? audio.duration
+                : prev.totalDurationSec,
+          }));
+        };
+
+        audio.onended = () => {
+          if (myReqId !== requestIdRef.current) return;
+          setState((prev) => ({
+            ...prev,
+            isPlaying: false,
+            isPaused: false,
+            currentTimeSec: prev.totalDurationSec,
+          }));
+          const cb = onEndedCallbackRef.current;
+          if (cb) cb();
+        };
+
+        await audio.play();
+        if (myReqId !== requestIdRef.current) {
+          audio.pause();
           return;
         }
-      } catch {
-        if (myReqId !== requestIdRef.current) return;
-      }
 
-      if (myReqId === requestIdRef.current) {
-        startBrowserSpeech(
-          options.text,
-          estimated,
-          options.language,
-          state.playbackSpeed,
-          state.volume,
-          options.onEnded
-        );
+        setState((prev) => ({
+          ...prev,
+          isPlaying: true,
+          isPaused: false,
+          isLoadingAudio: false,
+          engineUsed: 'elevenlabs',
+          error: null,
+        }));
+      } catch (err) {
+        if (myReqId !== requestIdRef.current) return;
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Unable to play ElevenLabs audio.';
+        setState((prev) => ({
+          ...prev,
+          isPlaying: false,
+          isPaused: false,
+          isLoadingAudio: false,
+          engineUsed: null,
+          error: message,
+        }));
       }
     },
-    [clearTimersAndAudio, startBrowserSpeech, state.playbackSpeed, state.volume]
+    [clearAudio, state.playbackSpeed, state.volume]
   );
 
   const pause = useCallback(() => {
     if (audioRef.current && !audioRef.current.paused) {
       audioRef.current.pause();
-    } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.pause();
     }
     setState((prev) => ({ ...prev, isPaused: true, isPlaying: false }));
   }, []);
@@ -319,18 +183,13 @@ export function useRadioAudio() {
     if (audioRef.current && audioRef.current.paused) {
       audioRef.current.play().catch(() => {});
       setState((prev) => ({ ...prev, isPaused: false, isPlaying: true }));
-      return;
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis.paused) {
-      window.speechSynthesis.resume();
-      setState((prev) => ({ ...prev, isPaused: false, isPlaying: true }));
     }
   }, []);
 
   const stop = useCallback(() => {
     requestIdRef.current++;
     onEndedCallbackRef.current = undefined;
-    clearTimersAndAudio();
+    clearAudio();
     setState((prev) => ({
       ...prev,
       isPlaying: false,
@@ -338,7 +197,7 @@ export function useRadioAudio() {
       isLoadingAudio: false,
       currentTimeSec: 0,
     }));
-  }, [clearTimersAndAudio]);
+  }, [clearAudio]);
 
   const setVolume = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol));
@@ -376,7 +235,7 @@ export function useRadioAudio() {
   };
 }
 
-// Encode Float32 PCM samples downsampled to 16kHz mono 16-bit WAV base64 (Wispr Flow spec)
+// Encode Float32 PCM samples downsampled to 16kHz mono 16-bit WAV base64 for ElevenLabs Scribe STT
 function encodeWav16kBase64(chunks: Float32Array[], inputSampleRate: number): string {
   const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
   const merged = new Float32Array(totalLen);
@@ -448,8 +307,6 @@ export function useVoiceInput(): VoiceInputHook {
   const rafRef = useRef<number | null>(null);
   const onTranscriptRef = useRef<((text: string) => void) | null>(null);
   const languageRef = useRef<string>('English');
-  const recognitionRef = useRef<{ stop: () => void } | null>(null);
-  const speechRecResultRef = useRef<string>('');
 
   const cleanupMedia = useCallback(() => {
     if (rafRef.current !== null) {
@@ -480,37 +337,15 @@ export function useVoiceInput(): VoiceInputHook {
   const finalizeAudioDictation = useCallback(async () => {
     const chunks = pcmChunksRef.current;
     const sampleRate = audioCtxRef.current?.sampleRate || 44100;
-    const spokenViaSpeechApi = speechRecResultRef.current.trim();
     cleanupMedia();
     setIsRecording(false);
-
-    if (spokenViaSpeechApi) {
-      setIsTranscribing(true);
-      try {
-        const res = await fetch('/api/flow-clean', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: spokenViaSpeechApi }),
-        });
-        const data = (await res.json()) as { transcript?: string };
-        const final = (data.transcript || spokenViaSpeechApi).trim();
-        if (final && onTranscriptRef.current) {
-          onTranscriptRef.current(final);
-        }
-      } catch {
-        if (onTranscriptRef.current) onTranscriptRef.current(spokenViaSpeechApi);
-      } finally {
-        setIsTranscribing(false);
-      }
-      return;
-    }
 
     if (chunks.length === 0) return;
 
     setIsTranscribing(true);
     try {
       const wavBase64 = encodeWav16kBase64(chunks, sampleRate);
-      const res = await fetch('/api/flow-dictate', {
+      const res = await fetch('/api/transcribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -526,21 +361,13 @@ export function useVoiceInput(): VoiceInputHook {
         setMicError(data.error);
       }
     } catch {
-      setMicError('Could not process voice dictation. Please try typing your question.');
+      setMicError('Could not transcribe voice input with ElevenLabs.');
     } finally {
       setIsTranscribing(false);
     }
   }, [cleanupMedia]);
 
   const stopListening = useCallback(() => {
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch {
-        // ignore
-      }
-      recognitionRef.current = null;
-    }
     if (isRecording) {
       finalizeAudioDictation();
     }
@@ -551,7 +378,6 @@ export function useVoiceInput(): VoiceInputHook {
       setMicError(null);
       onTranscriptRef.current = onTranscript;
       languageRef.current = language;
-      speechRecResultRef.current = '';
       pcmChunksRef.current = [];
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -583,7 +409,6 @@ export function useVoiceInput(): VoiceInputHook {
         source.connect(processor);
         processor.connect(audioCtx.destination);
 
-        // Live waveform level meter driven by real mic input
         const freqData = new Uint8Array(analyser.frequencyBinCount);
         const updateLevels = () => {
           analyser.getByteFrequencyData(freqData);
@@ -596,56 +421,9 @@ export function useVoiceInput(): VoiceInputHook {
         };
         rafRef.current = requestAnimationFrame(updateLevels);
 
-        // Run browser SpeechRecognition alongside WAV capture when available for instant zero-quota fallback
-        const win = window as unknown as {
-          SpeechRecognition?: new () => {
-            lang: string;
-            interimResults: boolean;
-            continuous: boolean;
-            onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-            onerror: () => void;
-            start: () => void;
-            stop: () => void;
-          };
-          webkitSpeechRecognition?: new () => {
-            lang: string;
-            interimResults: boolean;
-            continuous: boolean;
-            onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-            onerror: () => void;
-            start: () => void;
-            stop: () => void;
-          };
-        };
-        const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
-        if (SpeechRec) {
-          try {
-            const rec = new SpeechRec();
-            rec.lang = language.toLowerCase().includes('hindi')
-              ? 'hi-IN'
-              : language.toLowerCase().includes('kannada')
-                ? 'kn-IN'
-                : 'en-IN';
-            rec.interimResults = false;
-            rec.continuous = true;
-            rec.onresult = (e) => {
-              let full = '';
-              for (let i = 0; i < e.results.length; i++) {
-                full += ' ' + (e.results[i]?.[0]?.transcript ?? '');
-              }
-              speechRecResultRef.current = full.trim();
-            };
-            rec.onerror = () => {};
-            rec.start();
-            recognitionRef.current = rec;
-          } catch {
-            // Rely solely on WAV + /api/flow-dictate
-          }
-        }
-
         setIsRecording(true);
       } catch {
-        setMicError('Please allow microphone access to use Wispr Flow voice input.');
+        setMicError('Please allow microphone access to use ElevenLabs voice input.');
         cleanupMedia();
         setIsRecording(false);
       }

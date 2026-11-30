@@ -148,7 +148,7 @@ export interface ListeningHistoryItem {
 
 export interface AppSettings {
   autoPlayNext: boolean;
-  voiceNarrationMode: 'gemini' | 'browser';
+  voiceNarrationMode: 'elevenlabs';
   playbackSpeed: 0.9 | 1 | 1.15 | 1.25;
   voiceNotifications: boolean;
 }

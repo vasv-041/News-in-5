@@ -13,9 +13,9 @@ import {
   runPersonalisationAgent,
 } from './server/agents/personalisationAgent.ts';
 import {
-  cleanDictationFlowText,
+  hasElevenLabsKey,
   runPresenterSpeechSynthesis,
-  runWisprFlowDictation,
+  runPresenterSpeechToText,
 } from './server/agents/presenterAgent.ts';
 import { buildAndroidApkSourceZip } from './server/apkKitBuilder.ts';
 import { hasGeminiKey, sanitizeExternalUrl } from './server/geminiClient.ts';
@@ -36,7 +36,6 @@ async function startServer() {
   const port = Number(process.env.PORT) || 3000;
 
   app.use('/api/transcribe', express.json({ limit: '8mb' }));
-  app.use('/api/flow-dictate', express.json({ limit: '8mb' }));
   app.use(express.json({ limit: '1mb' }));
 
   // Health check
@@ -44,6 +43,7 @@ async function startServer() {
     res.json({
       status: 'ok',
       hasGeminiKey: hasGeminiKey(),
+      hasElevenLabsKey: hasElevenLabsKey(),
       timestamp: new Date().toISOString(),
     });
   });
@@ -54,6 +54,7 @@ async function startServer() {
     res.json({
       ...state,
       hasGeminiKey: hasGeminiKey(),
+      hasElevenLabsKey: hasElevenLabsKey(),
     });
   });
 
@@ -92,12 +93,14 @@ async function startServer() {
       res.json({
         style,
         script,
-        audioBase64: audio?.audioBase64 ?? null,
-        mimeType: audio?.mimeType ?? null,
+        audioBase64: audio.audioBase64,
+        mimeType: audio.mimeType,
+        engine: audio.engine,
+        voiceLabel: audio.voiceLabel,
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to generate audition sample.';
-      res.status(500).json({ error: message });
+      const message = err instanceof Error ? err.message : 'Failed to generate ElevenLabs audition.';
+      res.status(503).json({ error: message });
     }
   });
 
@@ -164,24 +167,20 @@ async function startServer() {
         language,
       });
 
-      if (!audio) {
-        res.json({ audioBase64: null, mimeType: null, fallbackToBrowserSpeech: true });
-        return;
-      }
-
       res.json({
         audioBase64: audio.audioBase64,
         mimeType: audio.mimeType,
-        fallbackToBrowserSpeech: false,
+        engine: audio.engine,
+        voiceLabel: audio.voiceLabel,
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Speech synthesis unavailable.';
-      res.status(500).json({ error: message, fallbackToBrowserSpeech: true });
+      const message = err instanceof Error ? err.message : 'ElevenLabs speech synthesis unavailable.';
+      res.status(503).json({ error: message, engine: null });
     }
   });
 
-  // Wispr Flow Dictation & Auto-Edit Endpoint
-  app.post('/api/flow-dictate', async (req, res) => {
+  // Voice Speech-to-Text Endpoint (ElevenLabs Scribe with Gemini fallback)
+  app.post('/api/transcribe', async (req, res) => {
     try {
       const audioBase64 = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64 : '';
       const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType : 'audio/wav';
@@ -190,36 +189,7 @@ async function startServer() {
         res.status(400).json({ error: 'Audio recording payload is empty.' });
         return;
       }
-
-      const result = await runWisprFlowDictation({
-        audioBase64,
-        mimeType,
-        language,
-      });
-      res.json(result);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Flow dictation failed.';
-      res.status(500).json({ error: message });
-    }
-  });
-
-  // Clean raw speech recognition text using Flow auto-edit rules
-  app.post('/api/flow-clean', (req, res) => {
-    const raw = typeof req.body?.text === 'string' ? req.body.text.slice(0, 2000) : '';
-    const cleaned = cleanDictationFlowText(raw);
-    res.json({ transcript: cleaned });
-  });
-
-  // Alias /api/transcribe to Flow dictation
-  app.post('/api/transcribe', async (req, res) => {
-    try {
-      const audioBase64 = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64 : '';
-      const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType : 'audio/wav';
-      if (!audioBase64 || audioBase64.length < 32) {
-        res.status(400).json({ error: 'Audio recording payload is empty.' });
-        return;
-      }
-      const result = await runWisprFlowDictation({ audioBase64, mimeType });
+      const result = await runPresenterSpeechToText({ audioBase64, mimeType, language });
       res.json({ transcript: result.transcript, engine: result.engine });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Transcription failed.';
@@ -392,8 +362,7 @@ async function startServer() {
         typeof incoming.autoPlayNext === 'boolean'
           ? incoming.autoPlayNext
           : state.settings.autoPlayNext,
-      voiceNarrationMode:
-        incoming.voiceNarrationMode === 'browser' ? 'browser' : 'gemini',
+      voiceNarrationMode: 'elevenlabs',
       playbackSpeed: ([0.9, 1, 1.15, 1.25] as const).includes(
         incoming.playbackSpeed as 0.9 | 1 | 1.15 | 1.25
       )

@@ -1,19 +1,19 @@
 import { Loader2, Mic, Square } from 'lucide-react';
 import { useVoiceInput } from '../hooks/useRadioAudio.ts';
 
-interface FlowVoiceBarProps {
+interface VoiceInputBarProps {
   language?: string;
   onDictated: (text: string) => void;
   disabled?: boolean;
   label?: string;
 }
 
-export function FlowVoiceBar({
+export function VoiceInputBar({
   language = 'English',
   onDictated,
   disabled = false,
-  label = 'Speak with Flow Voice',
-}: FlowVoiceBarProps) {
+  label = 'Tap to Speak',
+}: VoiceInputBarProps) {
   const { isRecording, isTranscribing, audioLevels, micError, startListening, stopListening } =
     useVoiceInput();
 
@@ -47,7 +47,7 @@ export function FlowVoiceBar({
           )}
           <span>
             {isTranscribing
-              ? 'Cleaning dictation...'
+              ? 'Transcribing voice...'
               : isRecording
                 ? 'Tap to Finish'
                 : label}
@@ -67,7 +67,7 @@ export function FlowVoiceBar({
                 className="w-1 rounded-full bg-[#D5B36A] transition-all duration-75"
               />
             ))}
-            <span className="ml-2 text-[11px] font-mono text-[#E9DDC9]">FLOW LIVE</span>
+            <span className="ml-2 text-[11px] font-mono text-[#E9DDC9]">MIC LIVE</span>
           </div>
         )}
       </div>

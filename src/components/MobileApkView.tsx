@@ -78,8 +78,8 @@ export function MobileApkView() {
                     Android APK Source &amp; Build Kit (.zip)
                   </h2>
                   <p className="text-xs text-[#55514B] mt-1 leading-relaxed">
-                    Includes Kotlin WebView activity, microphone permissions for Flow voice
-                    dictation, Gradle scripts, and a 2-step command to output your installable{' '}
+                    Includes Kotlin WebView activity, microphone permissions for voice commands and
+                    Q&amp;A, Gradle scripts, and a 2-step command to output your installable{' '}
                     <span className="font-mono">app-debug.apk</span>.
                   </p>
                 </div>
@@ -192,7 +192,7 @@ export function MobileApkView() {
 
                 <div className="text-center">
                   <span className="inline-block px-3 py-1 rounded bg-[#302D29] text-[#FAF7F0] text-[10px] font-semibold">
-                    Tap Flow Mic to Ask
+                    Tap Mic to Ask
                   </span>
                 </div>
               </div>

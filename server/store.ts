@@ -36,7 +36,7 @@ export const DEFAULT_PROFILE: UserProfile = {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   autoPlayNext: true,
-  voiceNarrationMode: 'gemini',
+  voiceNarrationMode: 'elevenlabs',
   playbackSpeed: 1,
   voiceNotifications: true,
 };
@@ -73,7 +73,11 @@ export function loadStore(): PersistedState {
       bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
       history: Array.isArray(parsed.history) ? parsed.history : [],
       conversations: Array.isArray(parsed.conversations) ? parsed.conversations : [],
-      settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
+      settings: {
+        ...DEFAULT_SETTINGS,
+        ...(parsed.settings ?? {}),
+        voiceNarrationMode: 'elevenlabs',
+      },
     };
   } catch {
     return {

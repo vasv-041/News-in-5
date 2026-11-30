@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Check, Trash2, Volume2 } from 'lucide-react';
 import type { AppSettings, NewsDepth, PresentationStyle, UserProfile } from '../types/news.ts';
-import { FlowVoiceBar } from './FlowVoiceBar.tsx';
+import { VoiceInputBar } from './VoiceInputBar.tsx';
 
 interface PersonalisationStudioProps {
   profile: UserProfile;
   settings: AppSettings;
-  hasGeminiKey: boolean;
+  hasElevenLabsKey: boolean;
   onSaveProfile: (next: UserProfile) => Promise<void>;
   onAuditionStyle: (style: PresentationStyle, language: string) => Promise<void>;
   onUpdateSettings: (next: AppSettings) => Promise<void>;
@@ -55,7 +55,7 @@ const DURATIONS = [2, 5, 10, 15];
 export function PersonalisationStudio({
   profile,
   settings,
-  hasGeminiKey,
+  hasElevenLabsKey,
   onSaveProfile,
   onAuditionStyle,
   onUpdateSettings,
@@ -330,14 +330,14 @@ export function PersonalisationStudio({
             </div>
           </div>
 
-          {/* Communication Style Note via Wispr Flow */}
+          {/* Communication Style Note via Voice Input */}
           <div className="space-y-2.5">
             <h2 className="font-display text-lg font-bold text-[#302D29]">
               How You Like News Explained (Optional)
             </h2>
-            <FlowVoiceBar
+            <VoiceInputBar
               language={effectiveLangLabel}
-              label="Dictate Style Note (Flow)"
+              label="Dictate Style Note"
               onDictated={(spoken) =>
                 setStyleSampleText((prev) => (prev ? `${prev} ${spoken}` : spoken))
               }
@@ -387,27 +387,16 @@ export function PersonalisationStudio({
 
               <div className="p-3.5 rounded-lg bg-[#F2E9D9]/60 border border-[#C8AD88]/50 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-bold text-[#302D29]">Voice Output</p>
+                  <p className="text-xs font-bold text-[#302D29]">Voice Engine</p>
                   <p className="text-[11px] text-[#8A847A]">
-                    {hasGeminiKey ? 'Studio or Browser speech' : 'Browser speech active'}
+                    {hasElevenLabsKey
+                      ? 'ElevenLabs multilingual voice active'
+                      : 'Add ELEVENLABS_API_KEY in Secrets'}
                   </p>
                 </div>
-                <div className="flex gap-1">
-                  {(['gemini', 'browser'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => onUpdateSettings({ ...settings, voiceNarrationMode: mode })}
-                      className={`px-2.5 py-1 rounded text-[11px] font-semibold ${
-                        settings.voiceNarrationMode === mode
-                          ? 'bg-[#302D29] text-[#FAF7F0]'
-                          : 'bg-[#FAF7F0] text-[#55514B]'
-                      }`}
-                    >
-                      {mode === 'gemini' ? 'Studio' : 'Browser'}
-                    </button>
-                  ))}
-                </div>
+                <span className="px-2.5 py-1 rounded text-[11px] font-semibold bg-[#302D29] text-[#FAF7F0]">
+                  ElevenLabs
+                </span>
               </div>
             </div>
           </div>

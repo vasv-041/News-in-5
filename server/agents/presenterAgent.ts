@@ -1,39 +1,58 @@
 import type { PresentationStyle } from '../../src/types/news.ts';
-import { getGeminiClient } from '../geminiClient.ts';
 
-type GeminiVoiceName = 'Puck' | 'Charon' | 'Kore' | 'Fenrir' | 'Zephyr';
+export function hasElevenLabsKey(): boolean {
+  return Boolean(process.env.ELEVENLABS_API_KEY?.trim());
+}
 
-export function selectVoiceForStyle(style: PresentationStyle | string): {
-  voiceName: GeminiVoiceName;
-  speechStyle: string;
+export function selectElevenLabsVoiceForStyle(style: PresentationStyle | string): {
+  voiceId: string;
+  voiceLabel: string;
+  stability: number;
+  similarityBoost: number;
 } {
   switch (style) {
     case 'Professional':
       return {
-        voiceName: 'Charon',
-        speechStyle: 'Measured, authoritative, calm radio news anchor with warm articulation',
+        voiceId: 'ErXwobaYiN019PkySvjV', // Antoni
+        voiceLabel: 'Antoni',
+        stability: 0.62,
+        similarityBoost: 0.78,
       };
     case 'Storyteller':
       return {
-        voiceName: 'Zephyr',
-        speechStyle: 'Warm, expressive narrative radio host with natural pacing',
+        voiceId: 'EXAVITQu4vr4xnSDxMaL', // Bella
+        voiceLabel: 'Bella',
+        stability: 0.45,
+        similarityBoost: 0.8,
       };
     case 'Journalistic':
       return {
-        voiceName: 'Fenrir',
-        speechStyle: 'Crisp, poised broadcast journalist delivering clear verified facts',
+        voiceId: 'pNInz6obpgDQGcFmaJgB', // Adam
+        voiceLabel: 'Adam',
+        stability: 0.66,
+        similarityBoost: 0.78,
       };
     case 'Short and direct':
       return {
-        voiceName: 'Puck',
-        speechStyle: 'Brisk, clear, concise newsreader with clean pauses',
+        voiceId: 'VR6AewLTigWG4xSOukaG', // Arnold
+        voiceLabel: 'Arnold',
+        stability: 0.7,
+        similarityBoost: 0.76,
       };
     case 'Friendly and casual':
+      return {
+        voiceId: 'MF3mGyEYCl7XYWbV9V6O', // Elli
+        voiceLabel: 'Elli',
+        stability: 0.48,
+        similarityBoost: 0.78,
+      };
     case 'Conversational':
     default:
       return {
-        voiceName: 'Kore',
-        speechStyle: 'Warm, conversational morning radio presenter speaking naturally to one listener',
+        voiceId: '21m00Tcm4TlvDq8ikWAM', // Rachel
+        voiceLabel: 'Rachel',
+        stability: 0.52,
+        similarityBoost: 0.78,
       };
   }
 }
@@ -42,161 +61,121 @@ export async function runPresenterSpeechSynthesis(params: {
   text: string;
   presentationStyle: PresentationStyle | string;
   language?: string;
-}): Promise<{ audioBase64: string; mimeType: string } | null> {
-  const ai = getGeminiClient();
-  if (!ai) {
-    return null;
-  }
-
+}): Promise<{ audioBase64: string; mimeType: string; engine: 'elevenlabs'; voiceLabel: string }> {
   const cleanText = params.text.trim().slice(0, 2600);
   if (!cleanText) {
-    return null;
+    throw new Error('Text is required for ElevenLabs voice synthesis.');
   }
 
-  const { voiceName, speechStyle } = selectVoiceForStyle(params.presentationStyle);
-  const langSuffix =
-    params.language && params.language !== 'English'
-      ? ` in natural ${params.language}`
-      : '';
+  const elevenLabsKey = process.env.ELEVENLABS_API_KEY?.trim();
+  if (!elevenLabsKey) {
+    throw new Error('ElevenLabs API key (ELEVENLABS_API_KEY) is not configured in Secrets.');
+  }
 
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash-lite-tts',
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              text: cleanText,
-              speechMetadata: {
-                style: `${speechStyle}${langSuffix}`,
-              },
-            },
-          ],
-        },
-      ],
-      config: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName },
-          },
-        },
+  const voice = selectElevenLabsVoiceForStyle(params.presentationStyle);
+  const res = await fetch(
+    `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice.voiceId)}`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'audio/mpeg',
+        'xi-api-key': elevenLabsKey,
       },
-    });
-
-    const parts = response.candidates?.[0]?.content?.parts ?? [];
-    for (const part of parts) {
-      if (part.inlineData?.data) {
-        return {
-          audioBase64: part.inlineData.data,
-          mimeType: part.inlineData.mimeType || 'audio/wav',
-        };
-      }
+      body: JSON.stringify({
+        text: cleanText,
+        model_id: 'eleven_multilingual_v2',
+        voice_settings: {
+          stability: voice.stability,
+          similarity_boost: voice.similarityBoost,
+        },
+      }),
+      signal: AbortSignal.timeout(15000),
     }
-    return null;
-  } catch {
-    return null;
+  );
+
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const errJson = (await res.json()) as { detail?: { message?: string } | string };
+      if (typeof errJson.detail === 'string') detail = errJson.detail;
+      else if (errJson.detail?.message) detail = errJson.detail.message;
+    } catch {
+      // keep status code detail
+    }
+    throw new Error(`ElevenLabs voice error: ${detail}`);
   }
+
+  const audioBuffer = Buffer.from(await res.arrayBuffer());
+  if (audioBuffer.length === 0) {
+    throw new Error('ElevenLabs returned an empty audio stream.');
+  }
+
+  return {
+    audioBase64: audioBuffer.toString('base64'),
+    mimeType: 'audio/mpeg',
+    engine: 'elevenlabs',
+    voiceLabel: voice.voiceLabel,
+  };
 }
 
-export function cleanDictationFlowText(raw: string): string {
-  if (!raw) return '';
-  let text = raw
-    // Strip common spoken fillers
-    .replace(/\b(um+|uh+|er+|ah+|you know|sort of|kind of)\b[,\s]*/gi, ' ')
-    // Handle mid-sentence self-corrections ("... actually ..." / "... I mean ...")
-    .replace(/[^.?!;]+?\b(?:actually|wait no|i mean|sorry)\b[,\s]*/gi, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  if (text.length > 0) {
-    text = text.charAt(0).toUpperCase() + text.slice(1);
-  }
-  return text;
-}
-
-export async function runWisprFlowDictation(params: {
+export async function runPresenterSpeechToText(params: {
   audioBase64: string;
   mimeType: string;
   language?: string;
 }): Promise<{
   transcript: string;
-  rawTranscript: string;
-  engine: 'wispr-flow' | 'gemini-flow';
+  engine: 'elevenlabs';
 }> {
-  const wisprKey = process.env.WISPR_FLOW_API_KEY?.trim();
-
-  // 1. Call Wispr Flow Voice Interface API directly when WISPR_FLOW_API_KEY is configured
-  if (wisprKey && params.mimeType.includes('wav')) {
-    try {
-      const langCode = params.language?.toLowerCase().includes('hindi')
-        ? ['hi']
-        : params.language?.toLowerCase().includes('kannada')
-          ? ['kn']
-          : ['en'];
-
-      const res = await fetch('https://platform-api.wisprflow.ai/api/v1/dash/api', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${wisprKey}`,
-        },
-        body: JSON.stringify({
-          audio: params.audioBase64,
-          language: langCode,
-          context: {
-            app: { name: 'News in 5', type: 'other' },
-            dictionary_context: ['News in 5', 'Perspective Dial', 'India', 'AI', 'Economy'],
-          },
-        }),
-        signal: AbortSignal.timeout(8000),
-      });
-
-      if (res.ok) {
-        const data = (await res.json()) as { text?: string; transcript?: string };
-        const flowText = (data.text || data.transcript || '').trim();
-        if (flowText) {
-          return {
-            transcript: flowText,
-            rawTranscript: flowText,
-            engine: 'wispr-flow',
-          };
-        }
-      }
-    } catch {
-      // Fall through cleanly to Gemini Flow-style transcription
-    }
+  const elevenLabsKey = process.env.ELEVENLABS_API_KEY?.trim();
+  if (!elevenLabsKey) {
+    throw new Error('ElevenLabs API key (ELEVENLABS_API_KEY) is not configured in Secrets.');
   }
 
-  // 2. Gemini Audio Transcription + Flow Auto-Edit cleanup
-  const ai = getGeminiClient();
-  if (!ai) {
-    throw new Error('Speech transcription service is unavailable.');
+  const audioBytes = Buffer.from(params.audioBase64, 'base64');
+  const form = new FormData();
+  form.append('model_id', 'scribe_v1');
+  if (params.language) {
+    const lower = params.language.toLowerCase();
+    if (lower.includes('hindi')) form.append('language_code', 'hi');
+    else if (lower.includes('kannada')) form.append('language_code', 'kn');
+    else if (lower.includes('english')) form.append('language_code', 'en');
   }
+  form.append(
+    'file',
+    new Blob([audioBytes], { type: params.mimeType || 'audio/wav' }),
+    'recording.wav'
+  );
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-3.5-transcribe',
-    contents: {
-      parts: [
-        {
-          inlineData: {
-            mimeType: params.mimeType || 'audio/wav',
-            data: params.audioBase64,
-          },
-        },
-        {
-          text: 'Transcribe the speaker cleanly, removing filler words like um or uh and applying any mid-sentence self-corrections naturally.',
-        },
-      ],
+  const res = await fetch('https://api.elevenlabs.io/v1/speech-to-text', {
+    method: 'POST',
+    headers: {
+      'xi-api-key': elevenLabsKey,
     },
+    body: form,
+    signal: AbortSignal.timeout(15000),
   });
 
-  const rawTranscript = (response.text ?? '').trim();
-  const transcript = cleanDictationFlowText(rawTranscript);
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const errJson = (await res.json()) as { detail?: { message?: string } | string };
+      if (typeof errJson.detail === 'string') detail = errJson.detail;
+      else if (errJson.detail?.message) detail = errJson.detail.message;
+    } catch {
+      // keep status code detail
+    }
+    throw new Error(`ElevenLabs transcription error: ${detail}`);
+  }
+
+  const data = (await res.json()) as { text?: string };
+  const transcript = (data.text ?? '').trim();
+  if (!transcript) {
+    throw new Error('No clear speech detected in recording.');
+  }
+
   return {
-    transcript: transcript || rawTranscript,
-    rawTranscript,
-    engine: 'gemini-flow',
+    transcript,
+    engine: 'elevenlabs',
   };
 }

@@ -39,7 +39,7 @@ const INITIAL_PROFILE: UserProfile = {
 
 const INITIAL_SETTINGS: AppSettings = {
   autoPlayNext: true,
-  voiceNarrationMode: 'gemini',
+  voiceNarrationMode: 'elevenlabs',
   playbackSpeed: 1,
   voiceNotifications: true,
 };
@@ -48,7 +48,7 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<AppSection>('welcome');
   const [profile, setProfile] = useState<UserProfile>(INITIAL_PROFILE);
   const [settings, setSettings] = useState<AppSettings>(INITIAL_SETTINGS);
-  const [hasGeminiKey, setHasGeminiKey] = useState<boolean>(true);
+  const [hasElevenLabsKey, setHasElevenLabsKey] = useState<boolean>(false);
 
   const [briefing, setBriefing] = useState<Briefing | null>(null);
   const [storyIndex, setStoryIndex] = useState<number>(0);
@@ -103,6 +103,7 @@ export default function App() {
           conversations?: ConversationMessage[];
           settings?: AppSettings;
           hasGeminiKey?: boolean;
+          hasElevenLabsKey?: boolean;
         };
         if (!mounted) return;
         if (data.profile) {
@@ -118,8 +119,8 @@ export default function App() {
           setSettings(data.settings);
           setPlaybackSpeed(data.settings.playbackSpeed);
         }
-        if (typeof data.hasGeminiKey === 'boolean') {
-          setHasGeminiKey(data.hasGeminiKey);
+        if (typeof data.hasElevenLabsKey === 'boolean') {
+          setHasElevenLabsKey(data.hasElevenLabsKey);
         }
       } catch {
         // Keep clean defaults
@@ -292,21 +293,17 @@ export default function App() {
         script?: string;
         audioBase64?: string | null;
         mimeType?: string | null;
+        error?: string;
       };
       if (data.script) {
         setAuditionText(data.script);
-        if (data.audioBase64) {
-          const audio = new Audio(`data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`);
-          audio.volume = audioState.volume;
-          await audio.play().catch(() => {});
-        } else {
-          playScript({
-            text: data.script,
-            presentationStyle: style,
-            language: lang,
-            preferredEngine: 'browser',
-          });
-        }
+      }
+      if (data.audioBase64) {
+        const audio = new Audio(`data:${data.mimeType || 'audio/mpeg'};base64,${data.audioBase64}`);
+        audio.volume = audioState.volume;
+        await audio.play().catch(() => {});
+      } else if (data.error) {
+        setBriefingError(data.error);
       }
     } finally {
       setIsAuditioning(false);
@@ -423,7 +420,7 @@ export default function App() {
     }
   };
 
-  const handleAskFlowDirect = (question: string) => {
+  const handleAskVoiceDirect = (question: string) => {
     if (audioState.isPlaying || audioState.isPaused) {
       pause();
       setInterruptedStoryIndex(storyIndex);
@@ -617,7 +614,7 @@ export default function App() {
               <PersonalisationStudio
                 profile={profile}
                 settings={settings}
-                hasGeminiKey={hasGeminiKey}
+                hasElevenLabsKey={hasElevenLabsKey}
                 onSaveProfile={handleSaveProfile}
                 onAuditionStyle={handleAuditionStyle}
                 onUpdateSettings={handleUpdateSettings}
@@ -647,7 +644,7 @@ export default function App() {
                 onGenerateBriefing={(mins) =>
                   handleGenerateBriefing({ overrideDuration: mins, autoPlay: true })
                 }
-                onAskFlowDirect={handleAskFlowDirect}
+                onAskVoiceDirect={handleAskVoiceDirect}
                 onOpenPerspectiveDial={() => handleOpenPerspectiveDial()}
                 onToggleBookmark={handleToggleBookmark}
                 onNavigate={(sec) => setActiveSection(sec)}

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { AudioPlaybackState } from '../hooks/useRadioAudio.ts';
 import type { AppSection, Briefing, NewsStory, UserProfile } from '../types/news.ts';
-import { FlowVoiceBar } from './FlowVoiceBar.tsx';
+import { VoiceInputBar } from './VoiceInputBar.tsx';
 import { VintageRadioUnit } from './VintageRadioUnit.tsx';
 
 interface DashboardViewProps {
@@ -30,7 +30,7 @@ interface DashboardViewProps {
   onVolumeChange: (vol: number) => void;
   onSpeedCycle: () => void;
   onGenerateBriefing: (overrideDuration?: number) => void;
-  onAskFlowDirect: (question: string) => void;
+  onAskVoiceDirect: (question: string) => void;
   onOpenPerspectiveDial: () => void;
   onToggleBookmark: (story: NewsStory) => void;
   onNavigate: (section: AppSection) => void;
@@ -54,7 +54,7 @@ export function DashboardView({
   onVolumeChange,
   onSpeedCycle,
   onGenerateBriefing,
-  onAskFlowDirect,
+  onAskVoiceDirect,
   onOpenPerspectiveDial,
   onToggleBookmark,
   onNavigate,
@@ -189,11 +189,11 @@ export function DashboardView({
               </button>
             </div>
 
-            {/* Direct Wispr Flow Voice Command right on the Radio */}
-            <FlowVoiceBar
+            {/* Direct Voice Question right on the Radio */}
+            <VoiceInputBar
               language={effectiveLanguage}
-              label="Ask Radio (Flow)"
-              onDictated={(spoken) => onAskFlowDirect(spoken)}
+              label="Ask Radio"
+              onDictated={(spoken) => onAskVoiceDirect(spoken)}
             />
           </div>
 

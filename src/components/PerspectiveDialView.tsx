@@ -13,7 +13,7 @@ import type {
   PerspectiveAnalysis,
   PerspectiveLens,
 } from '../types/news.ts';
-import { FlowVoiceBar } from './FlowVoiceBar.tsx';
+import { VoiceInputBar } from './VoiceInputBar.tsx';
 
 interface PerspectiveDialViewProps {
   briefing: Briefing | null;
@@ -196,14 +196,14 @@ export function PerspectiveDialView({
           </div>
         </div>
 
-        {/* Right: Lens Explanation + Flow Voice Bar */}
+        {/* Right: Lens Explanation + Voice Input Bar */}
         <div className="lg:col-span-7 space-y-5 min-w-0">
           <div className="bg-[#FAF7F0] border border-[#C8AD88]/55 rounded-xl p-5 space-y-3">
             <h2 className="font-display text-xl sm:text-2xl font-bold text-[#302D29]">
               {currentStory.title}
             </h2>
 
-            <FlowVoiceBar
+            <VoiceInputBar
               language={language}
               disabled={isAnalysing}
               label="Ask Perspective by Voice"

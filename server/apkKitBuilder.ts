@@ -93,7 +93,7 @@ ${safeUrl}
 
 Permissions included:
 - \`INTERNET\` for live news briefings and audio playback
-- \`RECORD_AUDIO\` for Wispr Flow voice commands and Q&A
+- \`RECORD_AUDIO\` for voice commands and Q&A
 `,
     },
     {

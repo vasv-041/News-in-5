@@ -8,7 +8,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import type { ConversationMessage, NewsStory } from '../types/news.ts';
-import { FlowVoiceBar } from './FlowVoiceBar.tsx';
+import { VoiceInputBar } from './VoiceInputBar.tsx';
 
 interface AssistantViewProps {
   messages: ConversationMessage[];
@@ -106,13 +106,13 @@ export function AssistantView({
           )}
         </div>
 
-        {/* Wispr Flow Voice Bar */}
+        {/* Voice Input Bar */}
         <div className="px-5 sm:px-6 py-4 bg-[#E9DDC9]/45 border-b border-[#C8AD88]/40 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <FlowVoiceBar
+            <VoiceInputBar
               language={language}
               disabled={isSending}
-              label="Tap to Speak (Wispr Flow)"
+              label="Tap to Speak"
               onDictated={(spokenText) => {
                 setInput(spokenText);
                 handleSend(spokenText);
@@ -145,7 +145,7 @@ export function AssistantView({
         <div className="p-5 sm:p-6 space-y-4 max-h-[400px] overflow-y-auto bg-[#FAF7F0]">
           {messages.length === 0 ? (
             <p className="py-8 text-center font-serif text-base text-[#55514B]">
-              Speak naturally with Flow or type a question below. Your host remembers the current broadcast and checks verified reporting.
+              Speak naturally or type a question below. Your host remembers the current broadcast and checks verified reporting.
             </p>
           ) : (
             messages.map((msg) => {
