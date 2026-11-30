@@ -1,7 +1,18 @@
 import type { PresentationStyle } from '../../src/types/news.ts';
 
+function getElevenLabsKey(): string {
+  return (process.env.ELEVENLABS_API_KEY || process.env.ELEVEN_LABS_API_KEY || '').trim();
+}
+
+function getMissingElevenLabsKeyError(): string {
+  if (process.env.VERCEL) {
+    return 'ElevenLabs API key (ELEVENLABS_API_KEY) is not configured in Vercel Environment Variables. Add it in Vercel Project Settings -> Environment Variables and redeploy.';
+  }
+  return 'ElevenLabs API key (ELEVENLABS_API_KEY) is not configured in Secrets or .env.';
+}
+
 export function hasElevenLabsKey(): boolean {
-  return Boolean(process.env.ELEVENLABS_API_KEY?.trim());
+  return Boolean(getElevenLabsKey());
 }
 
 export function selectElevenLabsVoiceForStyle(style: PresentationStyle | string): {
@@ -67,9 +78,9 @@ export async function runPresenterSpeechSynthesis(params: {
     throw new Error('Text is required for ElevenLabs voice synthesis.');
   }
 
-  const elevenLabsKey = process.env.ELEVENLABS_API_KEY?.trim();
+  const elevenLabsKey = getElevenLabsKey();
   if (!elevenLabsKey) {
-    throw new Error('ElevenLabs API key (ELEVENLABS_API_KEY) is not configured in Secrets.');
+    throw new Error(getMissingElevenLabsKeyError());
   }
 
   const voice = selectElevenLabsVoiceForStyle(params.presentationStyle);
@@ -127,9 +138,9 @@ export async function runPresenterSpeechToText(params: {
   transcript: string;
   engine: 'elevenlabs';
 }> {
-  const elevenLabsKey = process.env.ELEVENLABS_API_KEY?.trim();
+  const elevenLabsKey = getElevenLabsKey();
   if (!elevenLabsKey) {
-    throw new Error('ElevenLabs API key (ELEVENLABS_API_KEY) is not configured in Secrets.');
+    throw new Error(getMissingElevenLabsKeyError());
   }
 
   const audioBytes = Buffer.from(params.audioBase64, 'base64');
